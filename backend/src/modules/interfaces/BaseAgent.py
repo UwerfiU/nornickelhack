@@ -1,10 +1,24 @@
 from abc import ABC, abstractmethod
 
-class BaseAgent(ABC):
+class BaseAgentFather(ABC):
+    
     @abstractmethod
-    def __init__(self, system_prompt: str):
+    def squeezer(self, prompt: str):
         pass
 
     @abstractmethod
-    def invoke(self, prompt: str):
+    def critic(self, prompt: str):
         pass
+
+    @abstractmethod
+    def docs_picker(self, prompt: str):
+        pass
+
+    @abstractmethod
+    def knowledge_extractor(self, prompt: str):
+        pass
+
+    @abstractmethod
+    def hypothesis_generator(self, prompt: str):
+        pass
+
