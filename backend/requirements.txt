@@ -1,0 +1,10 @@
+fastapi>=0.117.1,<0.118.0
+uvicorn>=0.37.0,<0.38.0
+aiosqlite>=0.21.0,<0.22.0
+sqlalchemy>=2.0.43,<3.0.0
+pydantic-settings>=2.11.0,<3.0.0
+python-jose>=3.5.0,<4.0.0
+authx>=1.4.3,<2.0.0
+python-multipart>=0.0.20,<0.0.21
+passlib==1.7.4
+bcrypt==4.0.1
