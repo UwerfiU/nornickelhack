@@ -1,7 +1,7 @@
 import os
 import re
 import uuid
-from database import DatabaseHandler, ChunkModel
+from src.modules.repository.database import DatabaseHandler, ChunkModel
 
 class MarkdownChunker:
     def __init__(self, db_handler):
