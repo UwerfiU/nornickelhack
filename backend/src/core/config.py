@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     UPLOADS_MD: Path
     UPLOADS_RAW: Path
 
-    SYSTEM_PROMPTS: dict[str]
+    SYSTEM_PROMPTS: dict[str, str]
 
 @lru_cache
 def get_settings() -> Settings:
