@@ -1,4 +1,5 @@
 import asyncio
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import List, Dict
@@ -6,12 +7,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-# from openai import AsyncClient
+from openai import AsyncClient
 
 from src.auth.schemas import CurrentUserResponse
 from src.auth.security import security, get_current_user
 from src.core.db import get_session
 from src.core.config import settings
+from src.modules.sevices.agents import Agent
 # from src.modules.sevices.graph import KGraph
 
 from src.modules.repository.chunker import MarkdownChunker
@@ -28,10 +30,12 @@ executor = ThreadPoolExecutor(max_workers=4)
 
 router = APIRouter(prefix="/pipeline", tags=["pipeline"])
 
-# llm = AsyncClient(
-#     base_url=settings.LLM_BASE_URL,
-#     api_key=settings.LLM_API_KEY,
-#     )
+llm = AsyncClient(
+    base_url=settings.LLM_BASE_URL,
+    api_key=settings.LLM_API_KEY,
+    )
+
+agent = Agent(llm)
 #
 # kgraph = KGraph(llm)
 #
@@ -47,9 +51,12 @@ async def post_init(current_user: CurrentUserResponse = Depends(get_current_user
     session = chunker.db_handler.get_session()
     result = session.query(ChunkModel).all()
 
+
+
     for chunk in result:
         text = chunk.get("chunk_text")
-
+        response = agent.invoke(settings.SYSTEM_PROMPTS["STATEMENT_EXTRACTOR"], text)
+        statements = json.loads(response) 
 
 
 

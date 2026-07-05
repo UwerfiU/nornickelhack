@@ -14,12 +14,12 @@ class Pipe():
         self.kgraph = kgraph
     
     async def _entities_ext(self, query: str) -> dict[str]:
-        response = self.agent.invoke(settings.SYSTEM_PROMPTS["ENTITY_EXTRACTOR"], query)
+        response = await self.agent.invoke(settings.SYSTEM_PROMPTS["ENTITY_EXTRACTOR"], query)
         return json.loads(response)
 
     async def process_query(self, query: str) -> list[dict]:
-        target_entities = self._entities_ext(query)
+        target_entities = await self._entities_ext(query)
         context = self.kgraph.get_context(target_entities)
-        response = self.agent.invoke(settings.SYSTEM_PROMPTS["HYPOTHESIS_GENERATOR"], query + '\n' + context)
-        return json.loads(self.agent.invoke(settings.SYSTEM_PROMPTS["JSON_PARSER"], response))
+        response = await self.agent.invoke(settings.SYSTEM_PROMPTS["HYPOTHESIS_GENERATOR"], query + '\n' + context)
+        return json.loads(await self.agent.invoke(settings.SYSTEM_PROMPTS["JSON_PARSER"], response))
     
