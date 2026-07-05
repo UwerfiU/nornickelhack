@@ -1,4 +1,5 @@
 import asyncio
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import List, Dict
@@ -6,13 +7,15 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-# from openai import AsyncClient
+from openai import AsyncClient
 
 from src.auth.schemas import CurrentUserResponse
 from src.auth.security import security, get_current_user
 from src.core.db import get_session
 from src.core.config import settings
 from src.modules.sevices.graph import Neo4jCauseGraph
+from src.modules.sevices.agents import Agent
+# from src.modules.sevices.graph import KGraph
 
 from src.modules.repository.chunker import MarkdownChunker
 from src.modules.repository.database import DatabaseHandler, ChunkModel
@@ -28,10 +31,12 @@ executor = ThreadPoolExecutor(max_workers=4)
 
 router = APIRouter(prefix="/pipeline", tags=["pipeline"])
 
-# llm = AsyncClient(
-#     base_url=settings.LLM_BASE_URL,
-#     api_key=settings.LLM_API_KEY,
-#     )
+llm = AsyncClient(
+    base_url=settings.LLM_BASE_URL,
+    api_key=settings.LLM_API_KEY,
+    )
+
+agent = Agent(llm)
 #
 # kgraph = KGraph(llm)
 #
@@ -56,7 +61,8 @@ async def post_init(current_user: CurrentUserResponse = Depends(get_current_user
 
     for chunk in result:
         text = chunk.get("chunk_text")
-        ...
+        response = agent.invoke(settings.SYSTEM_PROMPTS["STATEMENT_EXTRACTOR"], text)
+        statements = json.loads(response)
 
         for statement in statements:
             graph.create_cause_structure(statement**)
@@ -72,8 +78,6 @@ async def post_init(current_user: CurrentUserResponse = Depends(get_current_user
 async def post_query(query_request: QueryRequest,
                      current_user: CurrentUserResponse = Depends(get_current_user),
                      session: AsyncSession = Depends(get_session)):
-    ...
-
 
 
     return QueryResponse(answer='test', confidence=0.95,
