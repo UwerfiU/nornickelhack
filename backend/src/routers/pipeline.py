@@ -65,7 +65,7 @@ async def post_init(current_user: CurrentUserResponse = Depends(get_current_user
     for chunk in result:
         text = chunk.get("chunk_text")
         response = await agent.invoke(settings.SYSTEM_PROMPTS["STATEMENT_EXTRACTOR"], text)
-        normalized_response = await agent.invoke(settings.SYSTEM_PROMPTS["STATEMENT_NORMALIZE"], response)
+        normalized_response = await agent.invoke(settings.SYSTEM_PROMPTS["STATEMENT_EXTRACTOR"], response)
         statements = json.loads(normalized_response)
 
         for statement in statements:
