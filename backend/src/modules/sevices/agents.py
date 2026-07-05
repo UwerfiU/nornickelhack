@@ -15,4 +15,5 @@ class Agent:
                 ],
             temperature=0.1
             )
+        print("agent: ", response.choices[0].message.content)
         return response.choices[0].message.content

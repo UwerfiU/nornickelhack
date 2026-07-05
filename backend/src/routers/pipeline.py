@@ -1,5 +1,6 @@
 import asyncio
 import json
+import ast
 from functools import lru_cache
 from pathlib import Path
 from typing import List, Dict
@@ -12,8 +13,8 @@ from openai import AsyncClient
 from src.auth.schemas import CurrentUserResponse
 from src.auth.security import security, get_current_user
 from src.core.db import get_session
-from src.core.config import settings
-from src.modules.sevices.graph import Neo4jCauseGraph
+from src.core.config import settings, SYSTEM_PROMPTS
+from src.modules.sevices.graph import Neo4jCauseGraph, format_full_analysis
 from src.modules.sevices.agents import Agent
 # from src.modules.sevices.graph import KGraph
 
@@ -42,17 +43,14 @@ agent = Agent(llm)
 #
 # pipe = Pipe(llm, kgraph)
 
-uri = "bolt://localhost:7687"
-user = "neo4j"
-password = "rootroot"
-
-graph = Neo4jCauseGraph(uri, user, password)
-
-
 @router.post("/init", status_code=status.HTTP_200_OK)
 async def post_init(current_user: CurrentUserResponse = Depends(get_current_user),
                      session: AsyncSession = Depends(get_session)):
+    uri = "bolt://26.136.84.133:7687"
+    user = "neo4j"
+    password = "rootroot"
 
+    graph = Neo4jCauseGraph(uri, user, password)
     graph.clear_database()
 
     db_handler = DatabaseHandler()
@@ -62,15 +60,18 @@ async def post_init(current_user: CurrentUserResponse = Depends(get_current_user
     session = chunker.db_handler.get_session()
     result = session.query(ChunkModel).all()
 
+    statements = ""
+
     for chunk in result:
-        text = chunk.get("chunk_text")
-        response = await agent.invoke(settings.SYSTEM_PROMPTS["STATEMENT_EXTRACTOR"], text)
-        normalized_response = await agent.invoke(settings.SYSTEM_PROMPTS["STATEMENT_EXTRACTOR"], response)
-        statements = json.loads(normalized_response)
+        text = chunk.chunk_text
+        response = await agent.invoke(SYSTEM_PROMPTS["STATEMENT_EXTRACTOR"], text)
+        statements += "\n" + response
 
-        for statement in statements:
-            graph.create_cause_structure(**statement)
-
+    normalized_statements = await agent.invoke(SYSTEM_PROMPTS["STATEMENT_NORMALIZE"], statements)
+    
+    for statement in ast.literal_eval(normalized_statements):
+        graph.create_cause_structure(**statement)
+        
 
 
 
@@ -82,7 +83,14 @@ async def post_init(current_user: CurrentUserResponse = Depends(get_current_user
 async def post_query(query_request: QueryRequest,
                      current_user: CurrentUserResponse = Depends(get_current_user),
                      session: AsyncSession = Depends(get_session)):
-    graph_objects, graph_properties = graph.get_all_objects(), graph.get_all_properties()
+
+    query = query_request.question
+
+    entities = ast.literal_eval(await agent.invoke(SYSTEM_PROMPTS["ENTITY_EXTRACTOR"]))
+    context = format_full_analysis(entities)
+
+    raw_hypothesises = await agent.invoke(SYSTEM_PROMPTS["HYPOTHESIS_GENERATOR"] + context, query)
+    hypothesises_cards = json.loads(await agent.invoke(SYSTEM_PROMPTS["JSON_PARSER"], raw_hypothesises))
 
     return QueryResponse(answer='test', confidence=0.95,
                          sources=[], related_topic=[])
