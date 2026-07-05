@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 
 class BaseDataBase(ABC):
     @abstractmethod
-    def sem_search(self):
-        """векторный поиск"""
+    def get_chunks(self) -> list[str]:
+        """выдает список всех чанков"""
         pass
+    
