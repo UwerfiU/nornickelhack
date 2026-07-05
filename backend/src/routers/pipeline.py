@@ -42,14 +42,17 @@ agent = Agent(llm)
 #
 # pipe = Pipe(llm, kgraph)
 
+uri = "bolt://localhost:7687"
+user = "neo4j"
+password = "rootroot"
+
+graph = Neo4jCauseGraph(uri, user, password)
+
+
 @router.post("/init", status_code=status.HTTP_200_OK)
 async def post_init(current_user: CurrentUserResponse = Depends(get_current_user),
                      session: AsyncSession = Depends(get_session)):
-    uri = "bolt://localhost:7687"
-    user = "neo4j"
-    password = "rootroot"
 
-    graph = Neo4jCauseGraph(uri, user, password)
     graph.clear_database()
 
     db_handler = DatabaseHandler()
@@ -61,11 +64,12 @@ async def post_init(current_user: CurrentUserResponse = Depends(get_current_user
 
     for chunk in result:
         text = chunk.get("chunk_text")
-        response = agent.invoke(settings.SYSTEM_PROMPTS["STATEMENT_EXTRACTOR"], text)
-        statements = json.loads(response)
+        response = await agent.invoke(settings.SYSTEM_PROMPTS["STATEMENT_EXTRACTOR"], text)
+        normalized_response = await agent.invoke(settings.SYSTEM_PROMPTS["STATEMENT_NORMALIZE"], response)
+        statements = json.loads(normalized_response)
 
         for statement in statements:
-            graph.create_cause_structure(statement**)
+            graph.create_cause_structure(**statement)
 
 
 
@@ -78,7 +82,7 @@ async def post_init(current_user: CurrentUserResponse = Depends(get_current_user
 async def post_query(query_request: QueryRequest,
                      current_user: CurrentUserResponse = Depends(get_current_user),
                      session: AsyncSession = Depends(get_session)):
-
+    graph_objects, graph_properties = graph.get_all_objects(), graph.get_all_properties()
 
     return QueryResponse(answer='test', confidence=0.95,
                          sources=[], related_topic=[])
