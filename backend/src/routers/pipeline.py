@@ -6,10 +6,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
+from openai import AsyncClient
 
 from src.auth.schemas import CurrentUserResponse
 from src.auth.security import security, get_current_user
 from src.core.db import get_session
+from src.core.config import settings
+from backend.src.modules.sevices.graph import KGraph
+from src.modules.sevices.pipe import Pipe
 # from src.crud import driver as driver_crud
 # from src.schemas.user import UserRead
 
@@ -21,6 +25,14 @@ executor = ThreadPoolExecutor(max_workers=4)
 
 router = APIRouter(prefix="/pipeline", tags=["pipeline"])
 
+llm = AsyncClient(
+    base_url=settings.LLM_BASE_URL,
+    api_key=settings.LLM_API_KEY,
+    )
+
+kgraph = KGraph(llm)
+
+pipe = Pipe(llm, kgraph)
 
 @router.post("/query", response_model=QueryResponse)
 async def post_query(query_request: QueryRequest,
