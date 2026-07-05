@@ -12,7 +12,7 @@ from src.auth.schemas import CurrentUserResponse
 from src.auth.security import security, get_current_user
 from src.core.db import get_session
 from src.core.config import settings
-# from src.modules.sevices.graph import KGraph
+from src.modules.sevices.graph import Neo4jCauseGraph
 
 from src.modules.repository.chunker import MarkdownChunker
 from src.modules.repository.database import DatabaseHandler, ChunkModel
@@ -40,6 +40,13 @@ router = APIRouter(prefix="/pipeline", tags=["pipeline"])
 @router.post("/init", status_code=status.HTTP_200_OK)
 async def post_init(current_user: CurrentUserResponse = Depends(get_current_user),
                      session: AsyncSession = Depends(get_session)):
+    uri = "bolt://localhost:7687"
+    user = "neo4j"
+    password = "rootroot"
+
+    graph = Neo4jCauseGraph(uri, user, password)
+    graph.clear_database()
+
     db_handler = DatabaseHandler()
     chunker = MarkdownChunker(db_handler)
     chunker.split_and_save("src/output_md")
@@ -49,6 +56,11 @@ async def post_init(current_user: CurrentUserResponse = Depends(get_current_user
 
     for chunk in result:
         text = chunk.get("chunk_text")
+        ...
+
+        for statement in statements:
+            graph.create_cause_structure(statement**)
+
 
 
 
@@ -60,6 +72,8 @@ async def post_init(current_user: CurrentUserResponse = Depends(get_current_user
 async def post_query(query_request: QueryRequest,
                      current_user: CurrentUserResponse = Depends(get_current_user),
                      session: AsyncSession = Depends(get_session)):
+    ...
+
 
 
     return QueryResponse(answer='test', confidence=0.95,

@@ -420,6 +420,38 @@ class Neo4jCauseGraph:
             "hypothetical_chains": hypothetical_chains
         }
 
+    def get_all_objects(self) -> List[str]:
+        """
+        Получить список всех объектов в базе данных.
+
+        Returns:
+            List[str]: Список имен всех объектов
+        """
+        query = """
+        MATCH (o:Object)
+        RETURN o.name AS object_name
+        ORDER BY o.name
+        """
+        with self.driver.session() as session:
+            result = session.run(query)
+            return [record["object_name"] for record in result]
+
+    def get_all_properties(self) -> List[str]:
+        """
+        Получить список всех свойств в базе данных.
+
+        Returns:
+            List[str]: Список имен всех свойств
+        """
+        query = """
+        MATCH (p:Property)
+        RETURN p.name AS property_name
+        ORDER BY p.name
+        """
+        with self.driver.session() as session:
+            result = session.run(query)
+            return [record["property_name"] for record in result]
+
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # ФОРМАТИРОВАНИЕ РЕЗУЛЬТАТОВ В СТРОКИ ДЛЯ LLM
