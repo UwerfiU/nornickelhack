@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from src.core.db import engine
 from src.models import Base, UserRole
@@ -24,6 +25,9 @@ app.include_router(users.router)
 app.include_router(auth.router)
 
 security.handle_errors(app)
+
+# Мини-веб-интерфейс: http://localhost:7000/ui
+app.mount("/ui", StaticFiles(directory="static", html=True), name="ui")
 
 @app.on_event("startup")
 async def on_startup():

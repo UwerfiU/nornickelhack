@@ -1,2 +1,7 @@
 backend/.env
 backend/uploads
+
+# Кэш/БД
+__pycache__/
+backend/database.db
+backend/chunks.db

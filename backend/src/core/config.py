@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     UPLOADS_MD: Path
     UPLOADS_RAW: Path
 
+    # Graph DB (Neo4j) для графа причинно-следственных связей
+    NEO4J_URI: str = "bolt://localhost:7687"
+    NEO4J_USER: str = "neo4j"
+    NEO4J_PASSWORD: str = "neo4j"
+
 
 
 @lru_cache

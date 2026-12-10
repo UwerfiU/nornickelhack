@@ -46,11 +46,8 @@ agent = Agent(llm)
 @router.post("/init", status_code=status.HTTP_200_OK)
 async def post_init(current_user: CurrentUserResponse = Depends(get_current_user),
                      session: AsyncSession = Depends(get_session)):
-    uri = "bolt://26.136.84.133:7687"
-    user = "neo4j"
-    password = "rootroot"
-
-    graph = Neo4jCauseGraph(uri, user, password)
+    graph = Neo4jCauseGraph(settings.NEO4J_URI, settings.NEO4J_USER,
+                             settings.NEO4J_PASSWORD)
     graph.clear_database()
 
     db_handler = DatabaseHandler()
@@ -86,13 +83,21 @@ async def post_query(query_request: QueryRequest,
 
     query = query_request.question
 
-    entities = ast.literal_eval(await agent.invoke(SYSTEM_PROMPTS["ENTITY_EXTRACTOR"]))
+    # 1. Извлекаем сущности (object/property) из запроса
+    raw_entities = await agent.invoke(SYSTEM_PROMPTS["ENTITY_EXTRACTOR"], query)
+    try:
+        entities = ast.literal_eval(raw_entities)
+    except (ValueError, SyntaxError):
+        entities = json.loads(raw_entities)
+
+    # 2. Строим контекст из графа причинно-следственных связей
     context = format_full_analysis(entities)
 
-    raw_hypothesises = await agent.invoke(SYSTEM_PROMPTS["HYPOTHESIS_GENERATOR"] + context, query)
-    hypothesises_cards = json.loads(await agent.invoke(SYSTEM_PROMPTS["JSON_PARSER"], raw_hypothesises))
+    # 3. Генерируем гипотезы и рекомендации
+    answer_text = await agent.invoke(
+        SYSTEM_PROMPTS["HYPOTHESIS_GENERATOR"] + context, query)
 
-    return QueryResponse(answer='test', confidence=0.95,
+    return QueryResponse(answer=answer_text, confidence=0.95,
                          sources=[], related_topic=[])
 
 

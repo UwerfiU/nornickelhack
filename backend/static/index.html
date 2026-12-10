@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Фабрика гипотез — Норникель</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --accent:#38bdf8; --muted:#94a3b8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 22px; } h1 small { color: var(--muted); font-weight: normal; }
+  .card { background: var(--card); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .auth-card { max-width: 380px; margin: 80px auto; }
+  label { display:block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, textarea { width:100%; padding:10px; border-radius:8px; border:1px solid #334155;
+                   background:#0b1220; color:var(--text); font-size:15px; }
+  textarea { min-height: 90px; resize: vertical; }
+  button { margin-top: 12px; padding: 10px 18px; border:none; border-radius:8px;
+           background: var(--accent); color:#082f49; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor: default; }
+  button.secondary { background:#334155; color:var(--text); }
+  .row { display:flex; gap:10px; }
+  .answer { white-space: pre-wrap; font-size: 14px; line-height: 1.55; }
+  .error { color:#f87171; font-size:13px; min-height:18px; }
+  .status { color: var(--muted); font-size: 13px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<div id="auth" class="auth-card card hidden">
+  <h1>Вход</h1>
+  <label>Email</label><input id="email" type="email" value="user@example.com">
+  <label>Пароль</label><input id="password" type="password" value="secret">
+  <div class="row">
+    <button id="loginBtn">Войти</button>
+    <button id="registerBtn" class="secondary">Регистрация</button>
+  </div>
+  <p class="error" id="authError"></p>
+</div>
+
+<div id="app" class="wrap hidden">
+  <h1>Фабрика гипотез <small>— генерация гипотез по базе знаний металлургии</small></h1>
+  <p class="status" id="initStatus"></p>
+  <div class="card">
+    <div class="row">
+      <button id="initBtn">Подготовить базу (init)</button>
+      <button id="logoutBtn" class="secondary">Выйти</button>
+    </div>
+  </div>
+  <div class="card">
+    <label>Запрос / проблема</label>
+    <textarea id="question" placeholder="Например: как влияет повышение тонности помола на извлечение меди?"></textarea>
+    <button id="askBtn">Сгенерировать гипотезы</button>
+    <p class="error" id="queryError"></p>
+  </div>
+  <div class="card hidden" id="answerCard">
+    <h3>Ответ</h3>
+    <div class="answer" id="answer"></div>
+  </div>
+</div>
+
+<script>
+const API = ''; // тот же хост, что и backend
+let token = localStorage.getItem('token') || '';
+
+const $ = id => document.getElementById(id);
+
+function showAuth() {
+  $('auth').classList.remove('hidden');
+  $('app').classList.add('hidden');
+}
+function showApp() {
+  $('auth').classList.add('hidden');
+  $('app').classList.remove('hidden');
+}
+
+async function auth(path) {
+  $('authError').textContent = '';
+  try {
+    const r = await fetch(API + '/auth/' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: $('email').value, password: $('password').value })
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || 'Ошибка авторизации');
+    token = data.access_token;
+    localStorage.setItem('token', token);
+    showApp();
+  } catch (e) { $('authError').textContent = e.message; }
+}
+
+$('loginBtn').onclick = () => auth('login');
+$('registerBtn').onclick = () => auth('register');
+$('logoutBtn').onclick = () => {
+  localStorage.removeItem('token'); token = ''; showAuth();
+};
+
+$('initBtn').onclick = async () => {
+  $('initStatus').textContent = 'Идёт подготовка базы: chunking → извлечение связей → граф Neo4j. Это может занять несколько минут…';
+  $('initBtn').disabled = true;
+  try {
+    const r = await fetch(API + '/pipeline/init', {
+      method: 'POST', headers: { 'Authorization': 'Bearer ' + token }
+    });
+    $('initStatus').textContent = r.ok
+      ? 'База готова.'
+      : 'Ошибка init: ' + r.status;
+  } catch (e) { $('initStatus').textContent = 'Ошибка: ' + e.message; }
+  $('initBtn').disabled = false;
+};
+
+$('askBtn').onclick = async () => {
+  $('queryError').textContent = '';
+  $('askBtn').disabled = true;
+  $('answerCard').classList.remove('hidden');
+  $('answer').textContent = 'Генерирую… (запрос к LLM и графу может занять минуту)';
+  try {
+    const r = await fetch(API + '/pipeline/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({ question: $('question').value, context: '' })
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(JSON.stringify(data));
+    $('answer').textContent = data.answer;
+  } catch (e) {
+    $('queryError').textContent = e.message;
+    $('answer').textContent = '';
+  }
+  $('askBtn').disabled = false;
+};
+
+if (token) showApp(); else showAuth();
+</script>
+</body>
+</html>

@@ -8,3 +8,5 @@ authx>=1.4.3,<2.0.0
 python-multipart>=0.0.20,<0.0.21
 passlib==1.7.4
 bcrypt==4.0.1
+openai>=1.50.0
+neo4j>=5.25.0
