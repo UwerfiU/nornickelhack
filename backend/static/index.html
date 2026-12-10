@@ -25,6 +25,11 @@
   .error { color:#f87171; font-size:13px; min-height:18px; }
   .status { color: var(--muted); font-size: 13px; }
   .hidden { display:none; }
+  table { width:100%; border-collapse: collapse; font-size:13px; margin-top:10px; }
+  th, td { padding:8px 10px; border-bottom:1px solid #334155; text-align:left; vertical-align:top; }
+  th { color: var(--muted); font-weight:600; font-size:12px; }
+  td.num { text-align:center; white-space:nowrap; }
+  .score { color: var(--accent); font-weight:700; }
 </style>
 </head>
 <body>
@@ -54,6 +59,21 @@
     <button id="askBtn">Сгенерировать гипотезы</button>
     <p class="error" id="queryError"></p>
   </div>
+  <div class="card hidden" id="rankedCard">
+    <h3>Ранжированные гипотезы</h3>
+    <div class="row">
+      <button id="exportJsonBtn" class="secondary">Экспорт JSON</button>
+      <button id="exportCsvBtn" class="secondary">Экспорт CSV</button>
+    </div>
+    <table id="rankedTable" class="hidden">
+      <thead><tr>
+        <th>#</th><th>Гипотеза</th><th>Механизм</th>
+        <th>Новизна</th><th>Реализуемость</th><th>Эффект</th><th>Риски</th>
+        <th>Уверенность</th><th>Балл</th>
+      </tr></thead>
+      <tbody id="rankedBody"></tbody>
+    </table>
+  </div>
   <div class="card hidden" id="answerCard">
     <h3>Ответ</h3>
     <div class="answer" id="answer"></div>
@@ -63,6 +83,7 @@
 <script>
 const API = ''; // тот же хост, что и backend
 let token = localStorage.getItem('token') || '';
+let lastData = null;
 
 const $ = id => document.getElementById(id);
 
@@ -116,6 +137,7 @@ $('askBtn').onclick = async () => {
   $('askBtn').disabled = true;
   $('answerCard').classList.remove('hidden');
   $('answer').textContent = 'Генерирую… (запрос к LLM и графу может занять минуту)';
+  lastData = null;
   try {
     const r = await fetch(API + '/pipeline/query', {
       method: 'POST',
@@ -124,13 +146,61 @@ $('askBtn').onclick = async () => {
     });
     const data = await r.json();
     if (!r.ok) throw new Error(JSON.stringify(data));
+    lastData = data;
     $('answer').textContent = data.answer;
+    renderRanked(data.ranked_hypotheses || []);
   } catch (e) {
     $('queryError').textContent = e.message;
     $('answer').textContent = '';
+    $('rankedCard').classList.add('hidden');
   }
   $('askBtn').disabled = false;
 };
+
+function renderRanked(items) {
+  if (!items || !items.length) { $('rankedCard').classList.add('hidden'); return; }
+  const body = $('rankedBody');
+  body.innerHTML = '';
+  for (const h of items) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="num">${h.rank ?? ''}</td>
+      <td><b>${h.name ?? ''}</b><br>${h.statement ?? ''}</td>
+      <td>${h.mechanism ?? ''}</td>
+      <td class="num">${h.novelty ?? ''}</td>
+      <td class="num">${h.feasibility ?? ''}</td>
+      <td class="num">${h.expected_impact ?? ''}</td>
+      <td class="num">${h.risk ?? ''}</td>
+      <td class="num">${h.confidence ?? ''}%</td>
+      <td class="num score">${h.score ?? ''}</td>`;
+    body.appendChild(tr);
+  }
+  $('rankedCard').classList.remove('hidden');
+  $('rankedTable').classList.remove('hidden');
+}
+
+async function exportResult(format) {
+  if (!lastData) return;
+  const btn = format === 'csv' ? $('exportCsvBtn') : $('exportJsonBtn');
+  btn.disabled = true;
+  try {
+    const r = await fetch(API + '/pipeline/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({ question: $('question').value, format: format })
+    });
+    if (!r.ok) throw new Error(await r.text());
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = format === 'csv' ? 'hypotheses.csv' : 'hypotheses.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch (e) { $('queryError').textContent = 'Экспорт: ' + e.message; }
+  btn.disabled = false;
+}
+
+$('exportJsonBtn').onclick = () => exportResult('json');
+$('exportCsvBtn').onclick = () => exportResult('csv');
 
 if (token) showApp(); else showAuth();
 </script>

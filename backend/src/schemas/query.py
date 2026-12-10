@@ -11,3 +11,9 @@ class QueryResponse(BaseModel):
     sources: list[str]
     confidence: float
     related_topic: list[str]
+    ranked_hypotheses: list = []
+
+
+class ExportRequest(BaseModel):
+    question: str
+    format: str = "json"  # json | csv

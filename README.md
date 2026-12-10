@@ -20,6 +20,12 @@
 Каждый ответ сопровождён контекстом, из которого были извлечены связи
 (интерпретируемость — ключевое требование кейса).
 
+Сгенерированные гипотезы дополнительно **ранжируются** по критериям кейса
+(новизна, реализуемость, ожидаемый эффект, риски) с настраиваемыми весами —
+«режим экспертной настройки» (`RANKING_WEIGHTS` в `.env`). Итоговый балл:
+`novelty + feasibility + impact − w·risk`, гипотезы сортируются по убыванию
+балла. Результат можно выгрузить в **JSON или CSV**.
+
 ## Пайплайн
 
 ```
@@ -57,6 +63,7 @@ backend/
     │       ├── graph.py       # Neo4jCauseGraph: CRUD графа причин,
     │       │                  #   format_full_analysis — контекст для LLM
     │       ├── agents.py      # обёртка над LLM-клиентом (OpenAI-совместимый API)
+    │       ├── ranking.py     # ранжирование гипотез: скоринг, веса, экспорт CSV
     │       └── pipe.py        # (черновик) высокоуровневый пайплайн запроса
     ├── routers/pipeline.py    # POST /pipeline/init, POST /pipeline/query, GET /pipeline/docs
     ├── routers/users.py       # CRUD пользователей
@@ -96,7 +103,8 @@ python run.py
 |-------|------|----------|
 | POST | `/auth/register`, `/auth/login` | регистрация / вход (JWT) |
 | POST | `/pipeline/init` | индексация базы знаний и построение графа (требует Neo4j и LLM) |
-| POST | `/pipeline/query` | `{"question": "...", "context": ""}` → ответ с гипотезами |
+| POST | `/pipeline/query` | `{"question": "...", "context": ""}` → ответ + `ranked_hypotheses` |
+| POST | `/pipeline/export` | `{"question": "...", "format": "json\|csv"}` → выгрузка гипотез |
 | GET  | `/pipeline/docs` | список документов базы знаний |
 | ...  | `/users/*` | управление пользователями |
 

@@ -43,6 +43,41 @@ agent = Agent(llm)
 #
 # pipe = Pipe(llm, kgraph)
 
+
+async def run_generation(question: str) -> tuple[str, list[dict]]:
+    """Полный цикл: сущности -> контекст из графа -> гипотезы -> ранжирование.
+
+    Возвращает (markdown-ответ, ранжированный список гипотез).
+    """
+    # 1. Извлекаем сущности (object/property) из запроса
+    raw_entities = await agent.invoke(SYSTEM_PROMPTS["ENTITY_EXTRACTOR"], question)
+    try:
+        entities = ast.literal_eval(raw_entities)
+    except (ValueError, SyntaxError):
+        entities = json.loads(raw_entities)
+
+    # 2. Строим контекст из графа причинно-следственных связей
+    context = format_full_analysis(entities)
+
+    # 3. Генерируем гипотезы и рекомендации
+    answer_text = await agent.invoke(
+        SYSTEM_PROMPTS["HYPOTHESIS_GENERATOR"] + context, question)
+
+    # 4. Структурируем и ранжируем гипотезы по критериям кейса
+    weights = ranking.parse_weights(settings.RANKING_WEIGHTS)
+    raw_ranking = await agent.invoke(
+        SYSTEM_PROMPTS["HYPOTHESIS_RANKER"],
+        f"Запрос пользователя:\n{question}\n\nЧерновик ответа:\n{answer_text}")
+    hypotheses: list[dict] = []
+    try:
+        parsed = json.loads(ranking.strip_code_fence(raw_ranking))
+        hypotheses = parsed.get("hypotheses", []) if isinstance(parsed, dict) else parsed
+    except (ValueError, TypeError):
+        pass  # ранжирование необязательно: базовый ответ не ломаем
+
+    return answer_text, ranking.rank(hypotheses, weights)
+
+
 @router.post("/init", status_code=status.HTTP_200_OK)
 async def post_init(current_user: CurrentUserResponse = Depends(get_current_user),
                      session: AsyncSession = Depends(get_session)):
@@ -81,24 +116,31 @@ async def post_query(query_request: QueryRequest,
                      current_user: CurrentUserResponse = Depends(get_current_user),
                      session: AsyncSession = Depends(get_session)):
 
-    query = query_request.question
-
-    # 1. Извлекаем сущности (object/property) из запроса
-    raw_entities = await agent.invoke(SYSTEM_PROMPTS["ENTITY_EXTRACTOR"], query)
-    try:
-        entities = ast.literal_eval(raw_entities)
-    except (ValueError, SyntaxError):
-        entities = json.loads(raw_entities)
-
-    # 2. Строим контекст из графа причинно-следственных связей
-    context = format_full_analysis(entities)
-
-    # 3. Генерируем гипотезы и рекомендации
-    answer_text = await agent.invoke(
-        SYSTEM_PROMPTS["HYPOTHESIS_GENERATOR"] + context, query)
+    answer_text, ranked = await run_generation(query_request.question)
 
     return QueryResponse(answer=answer_text, confidence=0.95,
-                         sources=[], related_topic=[])
+                         sources=[], related_topic=[],
+                         ranked_hypotheses=ranked)
+
+
+@router.post("/export")
+async def post_export(export_request: ExportRequest,
+                      current_user: CurrentUserResponse = Depends(get_current_user)):
+    """Экспорт ранжированных гипотез по запросу в JSON или CSV."""
+    _, ranked = await run_generation(export_request.question)
+
+    if export_request.format.lower() == "csv":
+        return Response(
+            content=ranking.to_csv(ranked),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition":
+                     'attachment; filename="hypotheses.csv"'})
+
+    return {
+        "question": export_request.question,
+        "ranking_weights": ranking.parse_weights(settings.RANKING_WEIGHTS),
+        "hypotheses": ranked,
+    }
 
 
 @router.get("/docs")
